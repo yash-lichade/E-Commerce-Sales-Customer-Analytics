@@ -1,0 +1,189 @@
+/*
+========================================================================================
+POWER BI DAX MEASURE REPOSITORY
+Project: Sales Performance & Business Intelligence Dashboard
+Author: Data Analytics Portfolio
+Dataset: Superstore Sales Data Warehouse
+========================================================================================
+All measures are organized into functional folders for optimal model organization.
+Ensure the 'dim_date' table is marked as an official Date Table in Power BI Desktop.
+========================================================================================
+*/
+
+// =====================================================================================
+// FOLDER: 01 - Base Measures
+// =====================================================================================
+
+[Total Sales] = 
+SUM(fact_sales[sales])
+
+[Total Cost] = 
+SUM(fact_sales[cost])
+
+[Total Profit] = 
+SUM(fact_sales[profit])
+
+[Total Units Sold] = 
+SUM(fact_sales[quantity])
+
+[Total Orders] = 
+DISTINCTCOUNT(fact_sales[order_id])
+
+[Total Customers] = 
+DISTINCTCOUNT(fact_sales[customer_id])
+
+[Average Order Value] = 
+DIVIDE([Total Sales], [Total Orders], 0)
+
+[Average Profit Per Order] = 
+DIVIDE([Total Profit], [Total Orders], 0)
+
+[Average Discount] = 
+AVERAGE(fact_sales[discount])
+
+[Average Delivery Days] = 
+AVERAGE(fact_sales[shipping_days])
+
+
+// =====================================================================================
+// FOLDER: 02 - Profitability & Margin Ratios
+// =====================================================================================
+
+[Profit Margin %] = 
+DIVIDE([Total Profit], [Total Sales], 0)
+
+[Profit Margin Status] = 
+SWITCH(
+    TRUE(),
+    [Profit Margin %] < 0, "Loss-Making",
+    [Profit Margin %] < 0.10, "Low Margin (<10%)",
+    [Profit Margin %] < 0.20, "Healthy Margin (10-20%)",
+    "High Margin (>20%)"
+)
+
+[Cost of Goods Sold (COGS)] = 
+[Total Sales] - [Total Profit]
+
+[Sales at Full Price] = 
+CALCULATE(
+    [Total Sales],
+    fact_sales[discount] = 0
+)
+
+[Sales Discounted Above 20%] = 
+CALCULATE(
+    [Total Sales],
+    fact_sales[discount] > 0.20
+)
+
+[Profit Lost to Deep Discounts] = 
+CALCULATE(
+    [Total Profit],
+    fact_sales[discount] > 0.20,
+    fact_sales[profit] < 0
+)
+
+
+// =====================================================================================
+// FOLDER: 03 - Time Intelligence (YoY & MoM)
+// =====================================================================================
+
+[Sales YTD] = 
+TOTALYTD([Total Sales], dim_date[date])
+
+[Profit YTD] = 
+TOTALYTD([Total Profit], dim_date[date])
+
+[Sales Prior Year (PY)] = 
+CALCULATE(
+    [Total Sales],
+    SAMEPERIODLASTYEAR(dim_date[date])
+)
+
+[Profit Prior Year (PY)] = 
+CALCULATE(
+    [Total Profit],
+    SAMEPERIODLASTYEAR(dim_date[date])
+)
+
+[Sales YoY Growth] = 
+[Total Sales] - [Sales Prior Year (PY)]
+
+[Sales YoY Growth %] = 
+DIVIDE([Sales YoY Growth], [Sales Prior Year (PY)], 0)
+
+[Profit YoY Growth] = 
+[Total Profit] - [Profit Prior Year (PY)]
+
+[Profit YoY Growth %] = 
+DIVIDE([Profit YoY Growth], [Profit Prior Year (PY)], 0)
+
+[Sales MoM Growth] = 
+VAR CurrentMonthSales = [Total Sales]
+VAR PriorMonthSales = 
+    CALCULATE(
+        [Total Sales],
+        DATEADD(dim_date[date], -1, MONTH)
+    )
+RETURN
+    CurrentMonthSales - PriorMonthSales
+
+[Sales MoM Growth %] = 
+VAR PriorMonthSales = 
+    CALCULATE(
+        [Total Sales],
+        DATEADD(dim_date[date], -1, MONTH)
+    )
+RETURN
+    DIVIDE([Sales MoM Growth], PriorMonthSales, 0)
+
+
+// =====================================================================================
+// FOLDER: 04 - Customer & Order Analytics
+// =====================================================================================
+
+[Sales Per Customer] = 
+DIVIDE([Total Sales], [Total Customers], 0)
+
+[Orders Per Customer] = 
+DIVIDE([Total Orders], [Total Customers], 0)
+
+[Repeat Customers Count] = 
+COUNTROWS(
+    FILTER(
+        VALUES(fact_sales[customer_id]),
+        CALCULATE(DISTINCTCOUNT(fact_sales[order_id])) > 1
+    )
+)
+
+[Repeat Customer %] = 
+DIVIDE([Repeat Customers Count], [Total Customers], 0)
+
+
+// =====================================================================================
+// FOLDER: 05 - Conditional Formatting & UI KPI Cards
+// =====================================================================================
+
+[KPI Color - Profit Margin] = 
+IF(
+    [Profit Margin %] >= 0.15,
+    "#10B981", // Emerald Green
+    IF([Profit Margin %] >= 0.05, "#F59E0B", "#EF4444") // Amber or Crimson Red
+)
+
+[KPI Color - YoY Sales Growth] = 
+IF(
+    [Sales YoY Growth %] >= 0,
+    "#10B981", // Green
+    "#EF4444"  // Red
+)
+
+[KPI Subtitle - YoY Comparison] = 
+VAR GrowthPct = [Sales YoY Growth %]
+VAR GrowthFormatted = FORMAT(GrowthPct, "+0.0%;-0.0%;0.0%")
+RETURN
+    IF(
+        ISBLANK([Sales Prior Year (PY)]),
+        "No prior year data",
+        GrowthFormatted & " vs Prior Year (" & FORMAT([Sales Prior Year (PY)], "$#,##0") & ")"
+    )
